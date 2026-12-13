@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>天文星圖｜今晚看什麼星</title><meta name="description" content="依日期時間與地點近似計算的互動星圖：亮星、星座連線、行星近似位置、月相與今晚觀星建議。">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:#050914;color:#e8eefc}
+header{max-width:1180px;margin:auto;padding:22px 16px 6px}h1{margin:0;font-size:clamp(26px,5vw,40px)}
+.sub{color:#a9b8dd;line-height:1.7}.wrap{max-width:1180px;margin:auto;padding:10px 16px 36px}
+.card{background:#0d1528;border:1px solid #22335e;border-radius:16px;padding:16px;margin:14px 0}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input,select,button{font:inherit;border-radius:10px;border:1px solid #33477e;background:#0a1226;color:#e8eefc;padding:9px 12px}
+button{cursor:pointer;background:#1b2c57}button:hover{background:#27407c}button.primary{background:#4f6df5;border-color:#4f6df5;color:#fff}
+input[type=range]{flex:1 1 220px;accent-color:#ffd166;padding:0}input[type=search]{flex:1 1 200px}
+input[type=number]{width:110px}
+.layout{display:grid;gap:14px}@media(min-width:940px){.layout{grid-template-columns:minmax(340px,620px) 1fr}}
+canvas{width:100%;height:auto;display:block;background:radial-gradient(circle at 50% 45%,#12204a,#050914 72%);border-radius:14px}
+.muted{color:#a9b8dd;line-height:1.7}.badge{display:inline-block;background:#1b2c57;border-radius:999px;padding:2px 10px;font-size:13px;margin:2px}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #22335e;padding:7px;text-align:left}th{color:#9fc1ff}
+.starlist{display:flex;flex-wrap:wrap;gap:7px}.starlist button{font-size:14px;padding:7px 10px}
+.moonrow{display:flex;gap:16px;align-items:center}.moonrow canvas{width:110px;height:110px;flex:0 0 110px;border-radius:50%}
+.advice{font-size:17px;line-height:1.8}.advice li{margin:6px 0}
+footer{max-width:1180px;margin:auto;padding:0 16px 34px;color:#8fa1c9;font-size:13px;line-height:1.8}
+label{color:#c7d4f5}
+</style></head><body>
+<header><h1>🌌 天文星圖</h1><p class="sub">選日期時間與地點，近似算出當下天空：亮星與星座連線、行星近似位置、月相，還有今晚觀星建議。星圖為仰望天空的視角——北在上、東在左（和地圖相反，這是抬頭看天的方向）。</p></header>
+<main class="wrap">
+<section class="card"><div class="controls">
+<label>日期時間 <input type="datetime-local" id="dt"></label>
+<button type="button" id="nowBtn">現在</button><button type="button" id="tonightBtn" class="primary">今晚 21:00</button>
+<label>地點 <select id="loc">
+<option value="taipei">台北（光害較強）</option><option value="taichung">台中</option><option value="kaohsiung">高雄</option>
+<option value="kenting">墾丁（較暗）</option><option value="hehuan">合歡山（高山暗空）</option><option value="custom">自訂經緯度</option>
+</select></label>
+<label>緯度 <input type="number" id="lat" step="0.01" min="-90" max="90"></label>
+<label>經度 <input type="number" id="lon" step="0.01" min="-180" max="180"></label>
+</div>
+<div class="controls" style="margin-top:14px"><label for="scrub"><strong>⏩ 時間快轉</strong></label>
+<input type="range" id="scrub" min="-12" max="12" step="0.25" value="0">
+<strong id="scrubVal">+0 小時</strong><span class="badge" id="effTime"></span></div>
+<div class="controls" style="margin-top:12px">
+<label><input type="checkbox" id="showLabels" checked> 星名標籤</label>
+<label><input type="checkbox" id="showLines" checked> 星座連線</label>
+<label><input type="checkbox" id="showPlanets" checked> 行星（近似）</label>
+<input type="search" id="search" placeholder="搜尋星／星座：織女、天狼星、獵戶、Vega…" aria-label="搜尋星或星座">
+</div><p class="muted" id="searchInfo" aria-live="polite"></p></section>
+
+<div class="layout">
+<section class="card"><canvas id="sky" width="900" height="900" aria-label="星圖畫布"></canvas>
+<p class="muted">圓心＝天頂，圓周＝地平線；同心圓為仰角 60°、30°。星點大小依視星等，行星以彩色點標示（近似位置）。</p></section>
+<div>
+<section class="card"><h2 style="margin-top:0">🔭 今晚觀星建議</h2><ul class="advice" id="advice"></ul></section>
+<section class="card"><div class="moonrow"><canvas id="moonCanvas" width="220" height="220" aria-label="月相圖"></canvas>
+<div><h2 style="margin:0 0 6px">月相</h2><div id="moonInfo"></div></div></div></section>
+<section class="card"><h2 style="margin-top:0">🪐 行星近似位置</h2><div id="planetTable"></div>
+<p class="muted">以簡化克卜勒軌道元素計算，僅供找星參考（近似，誤差可達數度），非精密曆表。</p></section>
+<section class="card"><h2 style="margin-top:0">⭐ 目前地平線上的亮星</h2><div class="starlist" id="visibleList"></div>
+<p class="muted" id="visibleInfo"></p></section>
+</div></div>
+<section class="card"><h2 style="margin-top:0">星座連線清單</h2><div id="conList"></div></section>
+</main>
+<footer><strong>免責聲明：</strong>本頁所有位置（恆星高度／方位、行星、月亮）均為<strong>近似計算</strong>：恆星座標為 J2000 近似值，未計歲差、章動、大氣折射與光行差；行星採簡化軌道元素。精確星圖、掩星或天文攝影規劃請使用專業軟體（如 Stellarium）或洽天文館。觀星請注意夜間安全、保暖與光害禮儀，勿直視太陽。</footer>
+<script>
+"use strict";
+const STARS=[{"zh": "參宿四", "en": "Betelgeuse", "ra": 5.919, "dec": 7.41, "mag": 0.42, "con": "獵戶座"}, {"zh": "參宿七", "en": "Rigel", "ra": 5.242, "dec": -8.2, "mag": 0.13, "con": "獵戶座"}, {"zh": "參宿五", "en": "Bellatrix", "ra": 5.418, "dec": 6.35, "mag": 1.64, "con": "獵戶座"}, {"zh": "參宿一", "en": "Alnitak", "ra": 5.679, "dec": -1.94, "mag": 1.74, "con": "獵戶座"}, {"zh": "參宿二", "en": "Alnilam", "ra": 5.604, "dec": -1.2, "mag": 1.69, "con": "獵戶座"}, {"zh": "參宿三", "en": "Mintaka", "ra": 5.533, "dec": -0.3, "mag": 2.23, "con": "獵戶座"}, {"zh": "參宿六", "en": "Saiph", "ra": 5.796, "dec": -9.67, "mag": 2.07, "con": "獵戶座"}, {"zh": "天樞", "en": "Dubhe", "ra": 11.062, "dec": 61.75, "mag": 1.79, "con": "大熊座"}, {"zh": "天璇", "en": "Merak", "ra": 11.031, "dec": 56.38, "mag": 2.37, "con": "大熊座"}, {"zh": "天璣", "en": "Phecda", "ra": 11.897, "dec": 53.69, "mag": 2.44, "con": "大熊座"}, {"zh": "天權", "en": "Megrez", "ra": 12.257, "dec": 57.03, "mag": 3.31, "con": "大熊座"}, {"zh": "玉衡", "en": "Alioth", "ra": 12.901, "dec": 55.96, "mag": 1.77, "con": "大熊座"}, {"zh": "開陽", "en": "Mizar", "ra": 13.399, "dec": 54.93, "mag": 2.27, "con": "大熊座"}, {"zh": "搖光", "en": "Alkaid", "ra": 13.792, "dec": 49.31, "mag": 1.86, "con": "大熊座"}, {"zh": "王良四", "en": "Caph", "ra": 0.153, "dec": 59.15, "mag": 2.27, "con": "仙后座"}, {"zh": "王良一", "en": "Schedar", "ra": 0.675, "dec": 56.54, "mag": 2.24, "con": "仙后座"}, {"zh": "策", "en": "Gamma Cassiopeiae", "ra": 0.945, "dec": 60.72, "mag": 2.47, "con": "仙后座"}, {"zh": "閣道三", "en": "Ruchbah", "ra": 1.43, "dec": 60.24, "mag": 2.68, "con": "仙后座"}, {"zh": "閣道二", "en": "Segin", "ra": 1.907, "dec": 63.67, "mag": 3.38, "con": "仙后座"}, {"zh": "心宿二", "en": "Antares", "ra": 16.49, "dec": -26.43, "mag": 0.96, "con": "天蠍座"}, {"zh": "房宿四", "en": "Acrab", "ra": 16.09, "dec": -19.81, "mag": 2.62, "con": "天蠍座"}, {"zh": "房宿三", "en": "Dschubba", "ra": 16.005, "dec": -22.62, "mag": 2.32, "con": "天蠍座"}, {"zh": "尾宿二", "en": "Wei", "ra": 16.836, "dec": -34.29, "mag": 2.29, "con": "天蠍座"}, {"zh": "尾宿五", "en": "Sargas", "ra": 17.622, "dec": -42.99, "mag": 1.87, "con": "天蠍座"}, {"zh": "尾宿八", "en": "Shaula", "ra": 17.56, "dec": -37.1, "mag": 1.63, "con": "天蠍座"}, {"zh": "尾宿九", "en": "Lesath", "ra": 17.508, "dec": -37.3, "mag": 2.69, "con": "天蠍座"}, {"zh": "軒轅十四", "en": "Regulus", "ra": 10.139, "dec": 11.97, "mag": 1.35, "con": "獅子座"}, {"zh": "軒轅十二", "en": "Algieba", "ra": 10.333, "dec": 19.84, "mag": 2.08, "con": "獅子座"}, {"zh": "西上相", "en": "Zosma", "ra": 11.235, "dec": 20.52, "mag": 2.56, "con": "獅子座"}, {"zh": "五帝座一", "en": "Denebola", "ra": 11.817, "dec": 14.57, "mag": 2.11, "con": "獅子座"}, {"zh": "軒轅十一", "en": "Ras Elased", "ra": 9.763, "dec": 23.77, "mag": 2.98, "con": "獅子座"}, {"zh": "軒轅十三", "en": "Adhafera", "ra": 10.278, "dec": 23.42, "mag": 3.33, "con": "獅子座"}, {"zh": "天津四", "en": "Deneb", "ra": 20.69, "dec": 45.28, "mag": 1.25, "con": "天鵝座"}, {"zh": "天津一", "en": "Sadr", "ra": 20.371, "dec": 40.26, "mag": 2.2, "con": "天鵝座"}, {"zh": "輦道增七", "en": "Albireo", "ra": 19.512, "dec": 27.96, "mag": 3.18, "con": "天鵝座"}, {"zh": "天津九", "en": "Aljanah", "ra": 20.77, "dec": 33.97, "mag": 2.46, "con": "天鵝座"}, {"zh": "天津二", "en": "Fawaris", "ra": 19.749, "dec": 45.13, "mag": 2.87, "con": "天鵝座"}, {"zh": "畢宿五", "en": "Aldebaran", "ra": 4.599, "dec": 16.51, "mag": 0.86, "con": "金牛座"}, {"zh": "五車五", "en": "Elnath", "ra": 5.438, "dec": 28.61, "mag": 1.68, "con": "金牛座"}, {"zh": "昴宿六", "en": "Alcyone", "ra": 3.791, "dec": 24.11, "mag": 2.87, "con": "金牛座"}, {"zh": "畢宿一", "en": "Ain", "ra": 4.329, "dec": 19.18, "mag": 3.53, "con": "金牛座"}, {"zh": "天關", "en": "Zeta Tauri", "ra": 5.627, "dec": 21.14, "mag": 2.97, "con": "金牛座"}, {"zh": "北河二", "en": "Castor", "ra": 7.577, "dec": 31.89, "mag": 1.93, "con": "雙子座"}, {"zh": "北河三", "en": "Pollux", "ra": 7.755, "dec": 28.03, "mag": 1.14, "con": "雙子座"}, {"zh": "井宿三", "en": "Alhena", "ra": 6.629, "dec": 16.4, "mag": 1.92, "con": "雙子座"}, {"zh": "井宿增五", "en": "Wasat", "ra": 7.335, "dec": 21.98, "mag": 3.53, "con": "雙子座"}, {"zh": "井宿一", "en": "Mebsuta", "ra": 6.732, "dec": 25.13, "mag": 2.86, "con": "雙子座"}, {"zh": "織女一", "en": "Vega", "ra": 18.616, "dec": 38.78, "mag": 0.03, "con": "天琴座"}, {"zh": "漸台二", "en": "Sheliak", "ra": 18.835, "dec": 33.36, "mag": 3.52, "con": "天琴座"}, {"zh": "漸台三", "en": "Sulafat", "ra": 18.982, "dec": 32.69, "mag": 3.25, "con": "天琴座"}, {"zh": "河鼓二", "en": "Altair", "ra": 19.846, "dec": 8.87, "mag": 0.76, "con": "天鷹座"}, {"zh": "河鼓一", "en": "Tarazed", "ra": 19.77, "dec": 10.61, "mag": 2.72, "con": "天鷹座"}, {"zh": "河鼓三", "en": "Alshain", "ra": 19.922, "dec": 6.41, "mag": 3.71, "con": "天鷹座"}, {"zh": "天狼星", "en": "Sirius", "ra": 6.752, "dec": -16.72, "mag": -1.46, "con": "大犬座"}, {"zh": "軍市一", "en": "Mirzam", "ra": 6.378, "dec": -17.96, "mag": 1.98, "con": "大犬座"}, {"zh": "弧矢七", "en": "Wezen", "ra": 7.14, "dec": -26.39, "mag": 1.84, "con": "大犬座"}, {"zh": "弧矢一", "en": "Adhara", "ra": 6.977, "dec": -28.97, "mag": 1.5, "con": "大犬座"}, {"zh": "南河三", "en": "Procyon", "ra": 7.655, "dec": 5.22, "mag": 0.34, "con": "小犬座"}, {"zh": "南河二", "en": "Gomeisa", "ra": 7.452, "dec": 8.29, "mag": 2.89, "con": "小犬座"}, {"zh": "五車二", "en": "Capella", "ra": 5.278, "dec": 45.99, "mag": 0.08, "con": "御夫座"}, {"zh": "五車三", "en": "Menkalinan", "ra": 5.992, "dec": 44.95, "mag": 1.9, "con": "御夫座"}, {"zh": "五車四", "en": "Theta Aurigae", "ra": 6.044, "dec": 37.21, "mag": 2.65, "con": "御夫座"}, {"zh": "天船三", "en": "Mirfak", "ra": 3.405, "dec": 49.86, "mag": 1.79, "con": "英仙座"}, {"zh": "大陵五", "en": "Algol", "ra": 3.136, "dec": 40.96, "mag": 2.09, "con": "英仙座"}, {"zh": "天船二", "en": "Atik", "ra": 3.964, "dec": 31.88, "mag": 2.85, "con": "英仙座"}, {"zh": "壁宿二", "en": "Alpheratz", "ra": 0.139, "dec": 29.09, "mag": 2.06, "con": "仙女座"}, {"zh": "奎宿九", "en": "Mirach", "ra": 1.162, "dec": 35.62, "mag": 2.05, "con": "仙女座"}, {"zh": "天大將軍二", "en": "Almach", "ra": 2.065, "dec": 42.33, "mag": 2.1, "con": "仙女座"}, {"zh": "室宿一", "en": "Markab", "ra": 23.079, "dec": 15.21, "mag": 2.49, "con": "飛馬座"}, {"zh": "室宿二", "en": "Scheat", "ra": 23.062, "dec": 28.08, "mag": 2.44, "con": "飛馬座"}, {"zh": "壁宿一", "en": "Algenib", "ra": 0.221, "dec": 15.18, "mag": 2.84, "con": "飛馬座"}, {"zh": "危宿三", "en": "Enif", "ra": 21.736, "dec": 9.88, "mag": 2.39, "con": "飛馬座"}, {"zh": "勾陳一（北極星）", "en": "Polaris", "ra": 2.53, "dec": 89.26, "mag": 1.98, "con": "小熊座"}, {"zh": "北極二", "en": "Kochab", "ra": 14.845, "dec": 74.16, "mag": 2.08, "con": "小熊座"}, {"zh": "北極一", "en": "Pherkad", "ra": 15.345, "dec": 71.83, "mag": 3.0, "con": "小熊座"}, {"zh": "勾陳四", "en": "Yildun", "ra": 17.537, "dec": 86.59, "mag": 4.36, "con": "小熊座"}, {"zh": "勾陳三", "en": "Epsilon Ursae Minoris", "ra": 16.766, "dec": 82.04, "mag": 4.23, "con": "小熊座"}, {"zh": "大角", "en": "Arcturus", "ra": 14.261, "dec": 19.18, "mag": -0.05, "con": "牧夫座"}, {"zh": "梗河一", "en": "Muphrid", "ra": 13.911, "dec": 18.4, "mag": 2.68, "con": "牧夫座"}, {"zh": "七公七", "en": "Nekkar", "ra": 15.032, "dec": 40.39, "mag": 3.49, "con": "牧夫座"}, {"zh": "角宿一", "en": "Spica", "ra": 13.42, "dec": -11.16, "mag": 0.97, "con": "室女座"}, {"zh": "東上相", "en": "Porrima", "ra": 12.694, "dec": -1.45, "mag": 2.74, "con": "室女座"}, {"zh": "東次相", "en": "Vindemiatrix", "ra": 13.036, "dec": 10.96, "mag": 2.85, "con": "室女座"}, {"zh": "箕宿三", "en": "Kaus Australis", "ra": 18.403, "dec": -34.38, "mag": 1.85, "con": "人馬座"}, {"zh": "斗宿四", "en": "Nunki", "ra": 18.921, "dec": -26.3, "mag": 2.05, "con": "人馬座"}, {"zh": "斗宿六", "en": "Ascella", "ra": 19.043, "dec": -29.88, "mag": 2.6, "con": "人馬座"}, {"zh": "箕宿二", "en": "Kaus Media", "ra": 18.35, "dec": -29.83, "mag": 2.7, "con": "人馬座"}, {"zh": "箕宿一", "en": "Kaus Borealis", "ra": 18.466, "dec": -25.42, "mag": 2.82, "con": "人馬座"}, {"zh": "十字架二", "en": "Acrux", "ra": 12.443, "dec": -63.1, "mag": 0.76, "con": "南十字座"}, {"zh": "十字架三", "en": "Mimosa", "ra": 12.795, "dec": -59.69, "mag": 1.25, "con": "南十字座"}, {"zh": "十字架一", "en": "Gacrux", "ra": 12.519, "dec": -57.11, "mag": 1.63, "con": "南十字座"}, {"zh": "十字架四", "en": "Imai", "ra": 12.252, "dec": -58.75, "mag": 2.79, "con": "南十字座"}, {"zh": "南門二", "en": "Rigil Kentaurus", "ra": 14.66, "dec": -60.83, "mag": -0.27, "con": "半人馬座"}, {"zh": "馬腹一", "en": "Hadar", "ra": 14.064, "dec": -60.37, "mag": 0.61, "con": "半人馬座"}, {"zh": "北落師門", "en": "Fomalhaut", "ra": 22.961, "dec": -29.62, "mag": 1.16, "con": "南魚座"}, {"zh": "虛宿一", "en": "Sadalsuud", "ra": 21.526, "dec": -5.57, "mag": 2.9, "con": "寶瓶座"}, {"zh": "危宿一", "en": "Sadalmelik", "ra": 22.096, "dec": -0.32, "mag": 2.95, "con": "寶瓶座"}, {"zh": "壘壁陣四", "en": "Deneb Algedi", "ra": 21.784, "dec": -16.13, "mag": 2.85, "con": "摩羯座"}, {"zh": "牛宿一", "en": "Dabih", "ra": 20.35, "dec": -14.78, "mag": 3.08, "con": "摩羯座"}, {"zh": "婁宿三", "en": "Hamal", "ra": 2.12, "dec": 23.46, "mag": 2.0, "con": "白羊座"}, {"zh": "婁宿一", "en": "Sheratan", "ra": 1.911, "dec": 20.81, "mag": 2.64, "con": "白羊座"}, {"zh": "柳宿增三", "en": "Altarf", "ra": 8.275, "dec": 9.19, "mag": 3.53, "con": "巨蟹座"}, {"zh": "軫宿三", "en": "Gienah", "ra": 12.263, "dec": -17.54, "mag": 2.59, "con": "烏鴉座"}, {"zh": "軫宿二", "en": "Algorab", "ra": 12.497, "dec": -16.52, "mag": 2.94, "con": "烏鴉座"}, {"zh": "軫宿四", "en": "Kraz", "ra": 12.573, "dec": -23.4, "mag": 2.65, "con": "烏鴉座"}, {"zh": "右轄", "en": "Alchiba", "ra": 12.14, "dec": -24.73, "mag": 4.02, "con": "烏鴉座"}, {"zh": "星宿一", "en": "Alphard", "ra": 9.46, "dec": -8.66, "mag": 1.98, "con": "長蛇座"}, {"zh": "候", "en": "Rasalhague", "ra": 17.588, "dec": 12.56, "mag": 2.07, "con": "蛇夫座"}, {"zh": "河中", "en": "Kornephoros", "ra": 16.503, "dec": 21.49, "mag": 2.77, "con": "武仙座"}, {"zh": "帝座", "en": "Rasalgethi", "ra": 17.251, "dec": 14.39, "mag": 3.48, "con": "武仙座"}, {"zh": "氐宿四", "en": "Zubeneschamali", "ra": 15.283, "dec": -9.38, "mag": 2.61, "con": "天秤座"}, {"zh": "氐宿一", "en": "Zubenelgenubi", "ra": 14.848, "dec": -16.04, "mag": 2.75, "con": "天秤座"}, {"zh": "老人星", "en": "Canopus", "ra": 6.399, "dec": -52.7, "mag": -0.74, "con": "船底座"}, {"zh": "南船五", "en": "Miaplacidus", "ra": 9.22, "dec": -69.72, "mag": 1.69, "con": "船底座"}, {"zh": "海石一", "en": "Avior", "ra": 8.375, "dec": -59.51, "mag": 1.86, "con": "船底座"}, {"zh": "水委一", "en": "Achernar", "ra": 1.629, "dec": -57.24, "mag": 0.46, "con": "波江座"}, {"zh": "鶴一", "en": "Alnair", "ra": 22.137, "dec": -46.96, "mag": 1.74, "con": "天鶴座"}, {"zh": "孔雀十一", "en": "Peacock", "ra": 20.427, "dec": -56.73, "mag": 1.94, "con": "孔雀座"}], LINES={"獵戶座": [["Betelgeuse", "Bellatrix"], ["Betelgeuse", "Alnitak"], ["Bellatrix", "Mintaka"], ["Alnitak", "Alnilam"], ["Alnilam", "Mintaka"], ["Alnitak", "Saiph"], ["Mintaka", "Rigel"]], "大熊座（北斗七星）": [["Dubhe", "Merak"], ["Merak", "Phecda"], ["Phecda", "Megrez"], ["Megrez", "Dubhe"], ["Megrez", "Alioth"], ["Alioth", "Mizar"], ["Mizar", "Alkaid"]], "仙后座": [["Caph", "Schedar"], ["Schedar", "Gamma Cassiopeiae"], ["Gamma Cassiopeiae", "Ruchbah"], ["Ruchbah", "Segin"]], "天蠍座": [["Acrab", "Dschubba"], ["Dschubba", "Antares"], ["Antares", "Wei"], ["Wei", "Sargas"], ["Sargas", "Shaula"], ["Shaula", "Lesath"]], "獅子座": [["Ras Elased", "Adhafera"], ["Adhafera", "Algieba"], ["Algieba", "Regulus"], ["Algieba", "Zosma"], ["Zosma", "Denebola"], ["Denebola", "Regulus"]], "天鵝座（北十字）": [["Deneb", "Sadr"], ["Sadr", "Albireo"], ["Fawaris", "Sadr"], ["Sadr", "Aljanah"]], "金牛座": [["Ain", "Aldebaran"], ["Aldebaran", "Elnath"], ["Aldebaran", "Zeta Tauri"], ["Alcyone", "Ain"]], "雙子座": [["Castor", "Pollux"], ["Castor", "Wasat"], ["Pollux", "Alhena"], ["Mebsuta", "Alhena"], ["Mebsuta", "Castor"]], "天琴座": [["Vega", "Sheliak"], ["Sheliak", "Sulafat"], ["Sulafat", "Vega"]], "天鷹座": [["Tarazed", "Altair"], ["Altair", "Alshain"]], "大犬座": [["Sirius", "Mirzam"], ["Sirius", "Wezen"], ["Wezen", "Adhara"]], "小犬座": [["Procyon", "Gomeisa"]], "御夫座": [["Capella", "Menkalinan"], ["Menkalinan", "Theta Aurigae"], ["Theta Aurigae", "Capella"]], "英仙座": [["Algol", "Mirfak"], ["Mirfak", "Atik"]], "仙女座": [["Alpheratz", "Mirach"], ["Mirach", "Almach"]], "飛馬座（秋季四邊形）": [["Alpheratz", "Algenib"], ["Algenib", "Markab"], ["Markab", "Scheat"], ["Scheat", "Alpheratz"], ["Markab", "Enif"]], "小熊座": [["Polaris", "Yildun"], ["Yildun", "Epsilon Ursae Minoris"], ["Epsilon Ursae Minoris", "Kochab"], ["Kochab", "Pherkad"]], "人馬座（茶壺）": [["Kaus Borealis", "Kaus Media"], ["Kaus Media", "Kaus Australis"], ["Kaus Australis", "Ascella"], ["Ascella", "Nunki"], ["Nunki", "Kaus Borealis"]], "南十字座": [["Acrux", "Gacrux"], ["Mimosa", "Imai"]], "牧夫座": [["Arcturus", "Muphrid"], ["Arcturus", "Nekkar"]], "室女座": [["Vindemiatrix", "Porrima"], ["Porrima", "Spica"]], "烏鴉座": [["Alchiba", "Gienah"], ["Gienah", "Algorab"], ["Algorab", "Kraz"], ["Kraz", "Alchiba"]], "白羊座": [["Hamal", "Sheratan"]], "天秤座": [["Zubenelgenubi", "Zubeneschamali"]]};
+const LOCATIONS={taipei:{name:"台北",lat:25.03,lon:121.56,dark:1},taichung:{name:"台中",lat:24.14,lon:120.68,dark:2},
+ kaohsiung:{name:"高雄",lat:22.62,lon:120.31,dark:1},kenting:{name:"墾丁",lat:21.95,lon:120.80,dark:4},
+ hehuan:{name:"合歡山",lat:24.18,lon:121.28,dark:5},custom:{name:"自訂",lat:23.5,lon:121.0,dark:3}};
+const PLANETS=[
+ {zh:"水星",en:"Mercury",color:"#c9b8a3",a:0.38709927,e:0.20563593,I:7.00497902,L:252.25032350,peri:77.45779628,node:48.33076593,Lrate:149472.67411175},
+ {zh:"金星",en:"Venus",color:"#ffe9a8",a:0.72333566,e:0.00677672,I:3.39467605,L:181.97909950,peri:131.60246718,node:76.67984255,Lrate:58517.81538729},
+ {zh:"火星",en:"Mars",color:"#ff8a5c",a:1.52371034,e:0.09339410,I:1.84969142,L:-4.55343205,peri:-23.94362959,node:49.55953891,Lrate:19140.30268499},
+ {zh:"木星",en:"Jupiter",color:"#f2c99a",a:5.20288700,e:0.04838624,I:1.30439695,L:34.39644051,peri:14.72847983,node:100.47390909,Lrate:3034.74612775},
+ {zh:"土星",en:"Saturn",color:"#e8d8a8",a:9.53667594,e:0.05386179,I:2.48599187,L:49.95424423,peri:92.59887831,node:113.66242448,Lrate:1222.49362201},
+ {zh:"天王星",en:"Uranus",color:"#9fe8e0",a:19.18916464,e:0.04725744,I:0.77263783,L:313.23810451,peri:170.95427630,node:74.01692503,Lrate:428.48202785},
+ {zh:"海王星",en:"Neptune",color:"#7aa8ff",a:30.06992276,e:0.00859048,I:1.77004347,L:-55.12002969,peri:44.96476227,node:131.78422574,Lrate:218.45945325}];
+const EARTH={a:1.00000261,e:0.01671123,I:-0.00001531,L:100.46457166,peri:102.93768193,node:0,Lrate:35999.37244981};
+const D2R=Math.PI/180,R2D=180/Math.PI;
+const $=id=>document.getElementById(id);
+function norm360(x){return ((x%360)+360)%360;}
+function julianDate(date){return date.getTime()/86400000+2440587.5;}
+function gmstDeg(date){
+  const jd=julianDate(date),T=(jd-2451545.0)/36525;
+  return norm360(280.46061837+360.98564736629*(jd-2451545)+0.000387933*T*T-T*T*T/38710000);
+}
+function lstDeg(date,lon){return norm360(gmstDeg(date)+lon);}
+function altAz(raH,decDeg,lat,lst){
+  const ha=norm360(lst-raH*15)*D2R,dec=decDeg*D2R,phi=lat*D2R;
+  const alt=Math.asin(Math.sin(dec)*Math.sin(phi)+Math.cos(dec)*Math.cos(phi)*Math.cos(ha));
+  let az=Math.atan2(Math.sin(ha),Math.cos(ha)*Math.sin(phi)-Math.tan(dec)*Math.cos(phi))*R2D+180;
+  return {alt:alt*R2D,az:norm360(az)};
+}
+function project(alt,az,cx,cy,R){
+  const r=Math.max(0,(90-alt)/90)*R,a=az*D2R;
+  return {x:cx-r*Math.sin(a),y:cy-r*Math.cos(a)}; // north up, east left (looking up)
+}
+function eclipticToRaDec(lambdaDeg,betaDeg){
+  const eps=23.439*D2R,lam=lambdaDeg*D2R,beta=(betaDeg||0)*D2R;
+  const x=Math.cos(lam)*Math.cos(beta);
+  const y=Math.sin(lam)*Math.cos(beta)*Math.cos(eps)-Math.sin(beta)*Math.sin(eps);
+  const z=Math.sin(lam)*Math.cos(beta)*Math.sin(eps)+Math.sin(beta)*Math.cos(eps);
+  return {ra:norm360(Math.atan2(y,x)*R2D)/15,dec:Math.asin(z)*R2D};
+}
+function sunPosition(date){
+  const n=julianDate(date)-2451545.0;
+  const L=norm360(280.460+0.9856474*n),g=norm360(357.528+0.9856003*n)*D2R;
+  const lambda=norm360(L+1.915*Math.sin(g)+0.020*Math.sin(2*g));
+  const rd=eclipticToRaDec(lambda,0);
+  return {lambda:lambda,ra:rd.ra,dec:rd.dec};
+}
+const SYNODIC=29.530588853,KNOWN_NEW=Date.UTC(2000,0,6,18,14);
+function moonPhase(date){
+  let age=((date.getTime()-KNOWN_NEW)/86400000)%SYNODIC;if(age<0)age+=SYNODIC;
+  const frac=age/SYNODIC,illum=(1-Math.cos(2*Math.PI*frac))/2;
+  const names=["新月","眉月","上弦月","盈凸月","滿月","虧凸月","下弦月","殘月"];
+  const idx=Math.floor(((frac+1/16)%1)*8);
+  return {age:age,illum:illum,name:names[idx],frac:frac};
+}
+function moonPosition(date){
+  const sun=sunPosition(date),ph=moonPhase(date);
+  const lambda=norm360(sun.lambda+ph.frac*360);
+  const rd=eclipticToRaDec(lambda,0);
+  return {ra:rd.ra,dec:rd.dec,lambda:lambda,phase:ph};
+}
+function helioXYZ(p,date){
+  const T=(julianDate(date)-2451545.0)/36525;
+  const L=norm360(p.L+p.Lrate*T),w=p.peri-p.node; // argument of perihelion approx
+  const M=norm360(L-p.peri)*D2R;
+  let E=M;for(let i=0;i<8;i++)E=E-(E-p.e*Math.sin(E)-M)/(1-p.e*Math.cos(E));
+  const xp=p.a*(Math.cos(E)-p.e),yp=p.a*Math.sqrt(1-p.e*p.e)*Math.sin(E);
+  const v=Math.atan2(yp,xp),r=Math.hypot(xp,yp);
+  const u=v+w*D2R,node=p.node*D2R,inc=p.I*D2R;
+  return {x:r*(Math.cos(node)*Math.cos(u)-Math.sin(node)*Math.sin(u)*Math.cos(inc)),
+          y:r*(Math.sin(node)*Math.cos(u)+Math.cos(node)*Math.sin(u)*Math.cos(inc)),
+          z:r*(Math.sin(u)*Math.sin(inc)),r:r};
+}
+function planetPositions(date){
+  const earth=helioXYZ(EARTH,date);
+  return PLANETS.map(p=>{
+    const h=helioXYZ(p,date);
+    const gx=h.x-earth.x,gy=h.y-earth.y,gz=h.z-earth.z;
+    const dist=Math.hypot(gx,gy,gz);
+    const lambda=Math.atan2(gy,gx)*R2D,beta=Math.asin(gz/dist)*R2D;
+    const rd=eclipticToRaDec(lambda,beta);
+    return {zh:p.zh,en:p.en,color:p.color,ra:rd.ra,dec:rd.dec,distAU:dist,approx:true};
+  });
+}
+function starAltAz(star,date,lat,lon){return altAz(star.ra,star.dec,lat,lstDeg(date,lon));}
+function visibleStars(date,lat,lon,minAlt){
+  const lst=lstDeg(date,lon);
+  return STARS.map(s=>Object.assign({},s,altAz(s.ra,s.dec,lat,lst)))
+    .filter(s=>s.alt>(minAlt===undefined?0:minAlt)).sort((a,b)=>a.mag-b.mag);
+}
+function compass(az){
+  const dirs=["北","東北","東","東南","南","西南","西","西北"];
+  return dirs[Math.round(norm360(az)/45)%8];
+}
+let state={loc:"taipei",lat:25.03,lon:121.56,offsetH:0,highlight:new Set(),query:""};
+function baseDate(){const v=$("dt").value;const d=v?new Date(v):new Date();return isNaN(d)?new Date():d;}
+function effectiveDate(){return new Date(baseDate().getTime()+state.offsetH*3600000);}
+function fmtDT(d){
+  const p=n=>String(n).padStart(2,"0");
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes());
+}
+function toLocalInput(d){
+  const p=n=>String(n).padStart(2,"0");
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes());
+}
+function tonightAdvice(date,lat,lon,locKey){
+  const d=new Date(date);d.setHours(21,0,0,0);
+  const vis=visibleStars(d,lat,lon,10);
+  const bright=vis.filter(s=>s.mag<1.5);
+  const ph=moonPhase(d),sun=sunPosition(d),sunAA=altAz(sun.ra,sun.dec,lat,lstDeg(d,lon));
+  const planets=planetPositions(d).map(p=>Object.assign({},p,altAz(p.ra,p.dec,lat,lstDeg(d,lon))))
+    .filter(p=>p.alt>8);
+  const byCon={};vis.forEach(s=>byCon[s.con]=(byCon[s.con]||0)+1);
+  const topCon=Object.entries(byCon).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  const loc=LOCATIONS[locKey]||LOCATIONS.custom;
+  const tips=[];
+  tips.push("今晚 21:00 在"+loc.name+"（緯度 "+lat.toFixed(2)+"°），地平線 10° 以上約有 "+vis.length+" 顆圖鑑亮星"
+    +(bright.length?"，最亮的是 "+bright.slice(0,4).map(s=>s.zh+"（"+compass(s.az)+"方、仰角 "+Math.round(s.alt)+"°）").join("、"):"")+"。");
+  if(topCon.length)tips.push("最值得找的星座："+topCon.map(c=>c[0]+"（"+c[1]+" 顆亮星在天上）").join("、")+"。先用最亮的星當路標，再沿連線找形狀。");
+  tips.push(ph.illum>0.75?"月亮接近"+ph.name+"（照亮約 "+Math.round(ph.illum*100)+"%），月光會洗掉暗星，適合看月面與亮行星；想看銀河請等月亮落下或選月初。":
+    ph.illum<0.25?"月相為"+ph.name+"（照亮約 "+Math.round(ph.illum*100)+"%），月光干擾小，是看暗星與銀河的好時機（還需避開光害）。":
+    "月相為"+ph.name+"（照亮約 "+Math.round(ph.illum*100)+"%），月光中等，亮星與主要星座仍清楚。");
+  tips.push(planets.length?"今晚可見行星（近似位置）："+planets.map(p=>p.zh+"在"+compass(p.az)+"方仰角約 "+Math.round(p.alt)+"°").join("、")+"。行星不會像恆星那樣閃爍，是辨認訣竅。":
+    "今晚 21:00 主要行星多在地平線下或太低，可改用時間快轉看看清晨／傍晚。");
+  tips.push(loc.dark>=4?"此地光害較低，眼睛適應黑暗約 20 分鐘後能看到更多暗星；請用紅光手電筒保護夜視。":
+    loc.dark<=1?"此地光害較強，建議先找 1 等星與主要星座；想看銀河可前往墾丁、合歡山等暗空地點。":
+    "找一個避開路燈、視野開闊處，眼睛適應黑暗約 20 分鐘效果差很多。");
+  if(sunAA.alt>-12)tips.push("提醒：21:00 天空可能還沒全黑（太陽仰角約 "+Math.round(sunAA.alt)+"°），稍晚再看會更清楚。");
+  return tips;
+}
+function drawMoon(ph){
+  const c=$("moonCanvas");let ctx=null;try{ctx=c.getContext("2d");}catch(e){}
+  if(!ctx)return;
+  const cx=110,cy=110,r=86;ctx.clearRect(0,0,220,220);
+  ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fillStyle="#2a3552";ctx.fill();
+  // illuminated part: two arcs approximation
+  const k=Math.cos(2*Math.PI*ph.frac); // 1 at new, -1 at full
+  ctx.beginPath();
+  if(ph.frac<0.5){ctx.arc(cx,cy,r,-Math.PI/2,Math.PI/2,false);ctx.ellipse(cx,cy,Math.abs(k)*r,r,0,Math.PI/2,-Math.PI/2,k>0);}
+  else{ctx.arc(cx,cy,r,Math.PI/2,-Math.PI/2,false);ctx.ellipse(cx,cy,Math.abs(k)*r,r,0,-Math.PI/2,Math.PI/2,k<0);}
+  ctx.closePath();ctx.fillStyle="#f5eeda";ctx.fill();
+  ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.strokeStyle="#8fa1c9";ctx.stroke();
+}
+function render(){
+  const date=effectiveDate(),lat=state.lat,lon=state.lon,lst=lstDeg(date,lon);
+  $("effTime").textContent="星圖時間："+fmtDT(date)+"（地方恆星時約 "+(lst/15).toFixed(2)+" 時）";
+  $("scrubVal").textContent=(state.offsetH>=0?"+":"")+state.offsetH+" 小時";
+  const vis=visibleStars(date,lat,lon,0);
+  const pos={};STARS.forEach(s=>{const aa=altAz(s.ra,s.dec,lat,lst);pos[s.en]=Object.assign({},s,aa);});
+  // canvas
+  const c=$("sky");let ctx=null;try{ctx=c.getContext("2d");}catch(e){}
+  if(ctx){
+    const W=c.width,H=c.height,cx=W/2,cy=H/2,R=W/2-46;
+    ctx.clearRect(0,0,W,H);
+    ctx.strokeStyle="#33477e";ctx.fillStyle="#c7d4f5";ctx.font="26px system-ui";ctx.textAlign="center";
+    [0,30,60].forEach(alt=>{ctx.beginPath();ctx.arc(cx,cy,(90-alt)/90*R,0,7);ctx.stroke();
+      if(alt>0)ctx.fillText(alt+"°",cx+8,cy-(90-alt)/90*R-6);});
+    ctx.font="bold 30px system-ui";
+    ctx.fillText("北",cx,cy-R-14);ctx.fillText("南",cx,cy+R+36);
+    ctx.fillText("東",cx-R-22,cy+10);ctx.fillText("西",cx+R+22,cy+10);
+    if($("showLines").checked){
+      ctx.strokeStyle="rgba(120,160,255,.55)";ctx.lineWidth=2;
+      Object.values(LINES).flat().forEach(([a,b])=>{
+        const A=pos[a],B=pos[b];if(!A||!B||A.alt<-2||B.alt<-2)return;
+        const pa=project(Math.max(A.alt,0),A.az,cx,cy,R),pb=project(Math.max(B.alt,0),B.az,cx,cy,R);
+        ctx.beginPath();ctx.moveTo(pa.x,pa.y);ctx.lineTo(pb.x,pb.y);ctx.stroke();
+      });
+    }
+    Object.values(pos).forEach(s=>{
+      if(s.alt<0)return;
+      const p=project(s.alt,s.az,cx,cy,R);
+      const r=Math.max(1.6,5.2-s.mag*1.15);
+      const hl=state.highlight.has(s.en);
+      if(hl){ctx.beginPath();ctx.arc(p.x,p.y,r+9,0,7);ctx.strokeStyle="#ffd166";ctx.lineWidth=3;ctx.stroke();}
+      ctx.beginPath();ctx.arc(p.x,p.y,hl?r+1.5:r,0,7);
+      ctx.fillStyle=s.mag<0?"#fff3c4":"#ffffff";ctx.fill();
+      if($("showLabels").checked&&(s.mag<2.1||hl)){
+        ctx.font=(hl?"bold ":"")+"19px system-ui";ctx.fillStyle=hl?"#ffd166":"#c7d4f5";
+        ctx.fillText(s.zh.replace(/（.*）/,""),p.x,p.y-r-7);
+      }
+    });
+    if($("showPlanets").checked){
+      planetPositions(date).forEach(pl=>{
+        const aa=altAz(pl.ra,pl.dec,lat,lst);if(aa.alt<0)return;
+        const p=project(aa.alt,aa.az,cx,cy,R);
+        ctx.beginPath();ctx.arc(p.x,p.y,8,0,7);ctx.fillStyle=pl.color;ctx.fill();
+        ctx.strokeStyle="#fff";ctx.lineWidth=1.5;ctx.stroke();
+        ctx.font="bold 20px system-ui";ctx.fillStyle=pl.color;ctx.fillText(pl.zh,p.x,p.y-14);
+      });
+    }
+    const mp=moonPosition(date),maa=altAz(mp.ra,mp.dec,lat,lst);
+    if(maa.alt>=0){const p=project(maa.alt,maa.az,cx,cy,R);
+      ctx.beginPath();ctx.arc(p.x,p.y,13,0,7);ctx.fillStyle="#f5eeda";ctx.fill();
+      ctx.font="bold 20px system-ui";ctx.fillText("月亮",p.x,p.y-20);}
+    const sun=sunPosition(date),saa=altAz(sun.ra,sun.dec,lat,lst);
+    if(saa.alt>=0){const p=project(saa.alt,saa.az,cx,cy,R);
+      ctx.beginPath();ctx.arc(p.x,p.y,16,0,7);ctx.fillStyle="#ffd166";ctx.fill();
+      ctx.font="bold 20px system-ui";ctx.fillText("太陽（勿直視）",p.x,p.y-24);}
+  }
+  // side panels
+  $("advice").innerHTML=tonightAdvice(baseDate(),lat,lon,state.loc).map(t=>"<li>"+t+"</li>").join("");
+  const ph=moonPhase(date),mp=moonPosition(date),maa=altAz(mp.ra,mp.dec,lat,lst);
+  drawMoon(ph);
+  $("moonInfo").innerHTML="<p style='margin:0;line-height:1.8'><strong style='font-size:22px'>"+ph.name+"</strong><br>月齡約 "
+    +ph.age.toFixed(1)+" 天・照亮約 "+Math.round(ph.illum*100)+"%<br>目前位置（近似）："
+    +(maa.alt>=0?compass(maa.az)+"方、仰角約 "+Math.round(maa.alt)+"°":"在地平線下")+"</p>";
+  const pls=planetPositions(date).map(p=>Object.assign({},p,altAz(p.ra,p.dec,lat,lst)));
+  $("planetTable").innerHTML="<table><tr><th>行星</th><th>方位</th><th>仰角</th><th>距離</th><th>狀態</th></tr>"
+    +pls.map(p=>"<tr><td><span style='color:"+p.color+"'>●</span> "+p.zh+"</td><td>"+compass(p.az)+"（"+Math.round(p.az)+"°）</td><td>"
+      +Math.round(p.alt)+"°</td><td>"+p.distAU.toFixed(2)+" AU</td><td>"+(p.alt>10?"✅ 可見":p.alt>0?"低空":"地平線下")+"</td></tr>").join("")+"</table>";
+  $("visibleList").innerHTML=vis.slice(0,24).map(s=>'<button type="button" data-star="'+s.en+'">'+s.zh+" · "+s.mag.toFixed(1)+"等</button>").join("")
+    ||'<span class="muted">目前沒有圖鑑亮星在地平線上（可能是白天）。</span>';
+  $("visibleInfo").textContent="共 "+vis.length+" / "+STARS.length+" 顆圖鑑亮星在地平線上；點星名可標示位置。";
+  document.querySelectorAll("[data-star]").forEach(b=>b.onclick=()=>highlightStar(b.dataset.star));
+  return {date:date,visible:vis,planets:pls,moon:ph};
+}
+function highlightStar(en){
+  const s=STARS.find(x=>x.en===en);if(!s)return null;
+  state.highlight=new Set([en]);render();
+  const aa=starAltAz(s,effectiveDate(),state.lat,state.lon);
+  $("searchInfo").textContent=s.zh+"（"+s.en+"，"+s.con+"，"+s.mag+" 等）："
+    +(aa.alt>=0?"在"+compass(aa.az)+"方、仰角約 "+Math.round(aa.alt)+"°，已在星圖上圈出。":"目前在地平線下（仰角約 "+Math.round(aa.alt)+"°），可用時間快轉找它升起的時刻。");
+  return s;
+}
+function search(q){
+  state.query=(q||"").trim();
+  if(!state.query){state.highlight=new Set();$("searchInfo").textContent="";render();return [];}
+  const ql=state.query.toLowerCase();
+  const hits=STARS.filter(s=>s.zh.includes(state.query)||s.en.toLowerCase().includes(ql)||s.con.includes(state.query));
+  const conHits=Object.keys(LINES).filter(c=>c.includes(state.query));
+  state.highlight=new Set(hits.map(s=>s.en));
+  render();
+  $("searchInfo").textContent=hits.length?("找到 "+hits.length+" 顆星"+(conHits.length?"，星座："+conHits.join("、"):"")+"："
+    +hits.slice(0,8).map(s=>s.zh+"（"+s.con+"）").join("、")+(hits.length>8?"…":"")+"，已在星圖上圈出（地平線下者不顯示）。")
+    :"找不到符合的星或星座，請試試「織女」「獵戶」「Vega」。";
+  return hits;
+}
+function setLocation(key,lat,lon){
+  if(key&&LOCATIONS[key]){state.loc=key;state.lat=LOCATIONS[key].lat;state.lon=LOCATIONS[key].lon;}
+  if(lat!==undefined&&isFinite(lat))state.lat=Math.max(-90,Math.min(90,lat));
+  if(lon!==undefined&&isFinite(lon))state.lon=Math.max(-180,Math.min(180,lon));
+  $("loc").value=state.loc;$("lat").value=state.lat;$("lon").value=state.lon;
+  render();return {loc:state.loc,lat:state.lat,lon:state.lon};
+}
+function setOffset(h){state.offsetH=+h;$("scrub").value=state.offsetH;render();return state.offsetH;}
+$("conList").innerHTML=Object.entries(LINES).map(([con,ls])=>{
+  const starsInCon=STARS.filter(s=>s.con===con.replace(/（.*）/,""));
+  return '<span class="badge">'+con+"："+ls.length+" 條連線"+(starsInCon.length?"・"+starsInCon.length+" 顆亮星":"")+"</span>";
+}).join("");
+$("dt").value=toLocalInput(new Date());
+$("lat").value=state.lat;$("lon").value=state.lon;
+$("dt").addEventListener("change",render);
+$("nowBtn").onclick=()=>{$("dt").value=toLocalInput(new Date());setOffset(0);};
+$("tonightBtn").onclick=()=>{const d=new Date();d.setHours(21,0,0,0);$("dt").value=toLocalInput(d);setOffset(0);};
+$("loc").addEventListener("change",e=>setLocation(e.target.value));
+$("lat").addEventListener("change",e=>{state.loc="custom";setLocation("custom",+e.target.value,state.lon);});
+$("lon").addEventListener("change",e=>{state.loc="custom";setLocation("custom",state.lat,+e.target.value);});
+$("scrub").addEventListener("input",e=>setOffset(+e.target.value));
+["showLabels","showLines","showPlanets"].forEach(id=>$(id).addEventListener("change",render));
+$("search").addEventListener("input",e=>search(e.target.value));
+render();
+window.__app={stars:STARS,constellationLines:LINES,locations:LOCATIONS,planets:PLANETS,
+ julianDate:julianDate,gmstDeg:gmstDeg,lstDeg:lstDeg,altAz:altAz,project:project,compass:compass,
+ sunPosition:sunPosition,moonPhase:moonPhase,moonPosition:moonPosition,planetPositions:planetPositions,
+ visibleStars:visibleStars,starAltAz:starAltAz,tonightAdvice:tonightAdvice,search:search,
+ highlightStar:highlightStar,setLocation:setLocation,setOffset:setOffset,effectiveDate:effectiveDate,render:render,
+ getState:()=>({loc:state.loc,lat:state.lat,lon:state.lon,offsetH:state.offsetH,highlight:[...state.highlight]})};
+</script></body></html>
